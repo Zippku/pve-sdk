@@ -9,8 +9,8 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -19,6 +19,8 @@ const (
 	viewer   = docs + "api-viewer/"
 	snapshot = "internal/generate/schema.json"
 )
+
+var validRoute = regexp.MustCompile(`^(/[a-zA-Z0-9_-]+|/\{[a-zA-Z0-9_-]+\})+$`)
 
 type document struct {
 	Version    string      `json:"version"`
@@ -48,14 +50,38 @@ func (b *bit) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+type wireFormat string
+
+func (f *wireFormat) UnmarshalJSON(data []byte) error {
+	// Other formats constrain validation but do not change the wire encoding.
+	if string(data) == `"urlencoded"` {
+		*f = "urlencoded"
+	}
+	return nil
+}
+
+type additionalProperties struct{ *field }
+
+func (a *additionalProperties) UnmarshalJSON(data []byte) error {
+	// PVE uses both open-object flags and schemas for keyed objects.
+	switch string(data) {
+	case "0", "1", "false", "true":
+		return nil
+	}
+	return json.Unmarshal(data, &a.field)
+}
+
 type field struct {
-	Type       string           `json:"type,omitempty"`
-	Optional   bit              `json:"optional,omitempty"`
-	Properties map[string]field `json:"properties,omitempty"`
-	Items      *field           `json:"items,omitempty"`
-	OneOf      []field          `json:"oneOf,omitempty"`
-	AllOf      []field          `json:"allOf,omitempty"`
-	Selector   string           `json:"type-property,omitempty"`
+	Type       string               `json:"type,omitempty"`
+	Format     wireFormat           `json:"format,omitempty"`
+	Enum       []string             `json:"enum,omitempty"`
+	Additional additionalProperties `json:"additionalProperties,omitzero"`
+	Optional   bit                  `json:"optional,omitempty"`
+	Properties map[string]field     `json:"properties,omitempty"`
+	Items      *field               `json:"items,omitempty"`
+	OneOf      []field              `json:"oneOf,omitempty"`
+	AllOf      []field              `json:"allOf,omitempty"`
+	Selector   string               `json:"type-property,omitempty"`
 }
 
 type endpoint struct {
@@ -63,7 +89,7 @@ type endpoint struct {
 	Children []endpoint `json:"children"`
 	Info     map[string]struct {
 		Method     string `json:"method"`
-		AllowToken int    `json:"allowtoken"`
+		AllowToken *bit   `json:"allowtoken"`
 		Parameters field  `json:"parameters"`
 		Returns    field  `json:"returns"`
 	} `json:"info"`
@@ -125,7 +151,7 @@ func (d *document) walk(nodes []endpoint) error {
 	for _, node := range nodes {
 		for _, method := range slices.Sorted(maps.Keys(node.Info)) {
 			info := node.Info[method]
-			if method != info.Method || !strings.HasPrefix(node.Path, "/") {
+			if method != info.Method || !validRoute.MatchString(node.Path) || info.AllowToken == nil {
 				return fmt.Errorf("invalid endpoint %s %q", method, node.Path)
 			}
 			params := make(map[string]field)
@@ -136,7 +162,7 @@ func (d *document) walk(nodes []endpoint) error {
 				return fmt.Errorf("%s %s result: %w", method, node.Path, err)
 			}
 			d.Operations = append(d.Operations, operation{
-				Method: method, Path: node.Path, TicketOnly: info.AllowToken == 0,
+				Method: method, Path: node.Path, TicketOnly: *info.AllowToken == 0,
 				Params: params, Returns: info.Returns,
 			})
 		}
@@ -148,6 +174,15 @@ func (d *document) walk(nodes []endpoint) error {
 }
 
 func normalize(f *field) error {
+	if f.Type == "" && len(f.Enum) > 0 {
+		f.Type = "string"
+	}
+	f.Enum = nil
+	if f.Additional.field != nil {
+		if err := normalize(f.Additional.field); err != nil {
+			return fmt.Errorf("additional properties: %w", err)
+		}
+	}
 	// SDN protocol variants share an array type, not a property schema.
 	for _, variant := range f.OneOf {
 		if variant.Items == nil || variant.Items.Type != "string" || f.Type != "array" {
@@ -196,6 +231,9 @@ func collect(params map[string]field, schema field, method string) error {
 	counts := make(map[string]int)
 	for _, variant := range schema.OneOf {
 		for k, v := range variant.Properties {
+			if err := normalize(&v); err != nil {
+				return fmt.Errorf("%s: %w", k, err)
+			}
 			if prev, ok := params[k]; ok {
 				if prev.Type != v.Type {
 					return fmt.Errorf("conflicting types for %q", k)

@@ -215,7 +215,11 @@ func checkForm(t *testing.T, r *http.Request, op operation) {
 			f = *f.Items
 		}
 		for range n {
-			want.Add(key, map[string]string{"boolean": "1", "integer": "101", "number": "1.5", "string": "test +&="}[f.Type])
+			value := map[string]string{"boolean": "1", "integer": "101", "number": "1.5", "string": "test +&="}[f.Type]
+			if f.Format == "urlencoded" {
+				value = "test%20%2B%26%3D"
+			}
+			want.Add(key, value)
 		}
 	}
 	got := r.URL.Query()
@@ -249,6 +253,9 @@ func example(f field) any {
 	if f.Type == "array" {
 		return []any{"any"}
 	}
+	if f.Additional.field != nil {
+		return map[string]any{"node-01": example(*f.Additional.field)}
+	}
 	obj := make(map[string]any)
 	for k, v := range f.Properties {
 		obj[strings.Replace(k, "[n]", "3", 1)] = example(v)
@@ -278,9 +285,50 @@ func TestSchemaVariants(t *testing.T) {
 }
 
 func TestRejectIncompleteViewer(t *testing.T) {
-	for _, input := range []string{`<html>error</html>`, `const apiSchema = [];`, `const apiSchema = [{"path":"/nodes"}]`, `const apiSchema = [{"path":"/nodes"}];`} {
+	for _, input := range []string{
+		`<html>error</html>`,
+		`const apiSchema = [];`,
+		`const apiSchema = [{"path":"/nodes"}]`,
+		`const apiSchema = [{"path":"/nodes"}];`,
+		`const apiSchema = [{"path":"/nodes/{node","info":{"GET":{"method":"GET","allowtoken":1}}}];`,
+		`const apiSchema = [{"path":"/nodes","info":{"GET":{"method":"GET"}}}];`,
+	} {
 		if _, err := parseSchema([]byte(input), "9.3.1"); err == nil {
 			t.Errorf("parseSchema(%q) accepted incomplete input", input)
 		}
+	}
+}
+
+func TestRejectIncompleteSnapshot(t *testing.T) {
+	for _, doc := range []document{
+		{Version: "9.3.1", SHA256: strings.Repeat("a", 64)},
+		{Operations: []operation{{Method: "GET", Path: "/version"}}},
+		{Version: "9.3.1", SHA256: strings.Repeat("a", 64), Operations: []operation{{Method: "GET", Path: "/nodes/{node"}}},
+	} {
+		if _, _, err := generate(doc); err == nil {
+			t.Errorf("generate accepted invalid snapshot %+v", doc)
+		}
+	}
+}
+
+func TestKeyedResults(t *testing.T) {
+	data := []byte(`const apiSchema = [{"path":"/cluster/status","info":{"GET":{
+		"method":"GET","allowtoken":1,"returns":{"type":"object","properties":{
+			"nodes":{"type":"object","additionalProperties":{"type":"object","properties":{
+				"state":{"enum":["online","offline"]},"tags":{"type":"array","items":{"type":"string"}}
+			}}},"extra":{"type":"object","additionalProperties":1}
+		}}
+	}}}];`)
+	doc, err := parseSchema(data, "9.3.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	props := doc.Operations[0].Returns.Properties
+	nodes := props["nodes"].Additional.field
+	if nodes == nil || nodes.Properties["state"].Type != "string" || nodes.Properties["tags"].Items.Type != "string" {
+		t.Fatalf("lost keyed result fields: %+v", nodes)
+	}
+	if props["extra"].Additional.field != nil {
+		t.Error("open object treated as a typed map")
 	}
 }

@@ -2,6 +2,7 @@ package pve_test
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -132,15 +133,16 @@ func TestVMConfiguration(t *testing.T) {
 			io.WriteString(w, `{"data":{"digest":"abbc","net1":"virtio,bridge=vmbr0","scsi10":"local:vm-120-disk-0","numa":true,"numa0":"cpus=0","memory":4096,"new-option":5}}`)
 			return
 		}
-		if err := r.ParseForm(); err != nil {
+		var got map[string]string
+		if err := json.UnmarshalRead(r.Body, &got); err != nil {
 			t.Error(err)
 		}
-		want := url.Values{
-			"digest": {"abbc"}, "net1": {"virtio,bridge=vmbr0"}, "scsi10": {"local:vm-120-disk-0"},
-			"numa": {"1"}, "numa0": {"cpus=0"}, "onboot": {"0"}, "cores": {"0"}, "description": {""},
+		want := map[string]string{
+			"digest": "abbc", "net1": "virtio,bridge=vmbr0", "scsi10": "local:vm-120-disk-0",
+			"numa": "1", "numa0": "cpus=0", "onboot": "0", "cores": "0", "description": "",
 		}
-		if r.Method != "PUT" || !reflect.DeepEqual(r.PostForm, want) {
-			t.Errorf("update = %s %v, want PUT %v", r.Method, r.PostForm, want)
+		if r.Method != "PUT" || r.Header.Get("Content-Type") != "application/json" || !reflect.DeepEqual(got, want) {
+			t.Errorf("update = %s %v, want PUT %v", r.Method, got, want)
 		}
 		io.WriteString(w, `{"data":null}`)
 	}, pve.Config{})
@@ -249,6 +251,9 @@ func TestResponseErrors(t *testing.T) {
 			if tc.code == 400 && (apiErr.Errors["vmid"] != "taken" || apiErr.Message != "sensitive") {
 				t.Errorf("missing diagnostics: %+v", *apiErr)
 			}
+			if tc.code == 502 && apiErr.Message != "Bad Gateway" {
+				t.Errorf("missing HTTP reason: %q", apiErr.Message)
+			}
 		})
 	}
 }
@@ -284,6 +289,11 @@ func TestLocalValidation(t *testing.T) {
 		t.Error("Start accepted ticket without CSRF")
 	}
 	c = testClient(t, reject, pve.Config{TokenID: "user@pve!api", TokenSecret: "secret"})
+	for _, dst := range []any{42, (*string)(nil)} {
+		if _, err := c.Do(ctx, "POST", "/nodes/n1/qemu", nil, dst); err == nil {
+			t.Errorf("Do accepted destination %T before submitting a write", dst)
+		}
+	}
 	if _, err := c.Node("n1").VM(101).Agent().Exec(ctx, pve.GuestAgentExecParams{}); err == nil {
 		t.Error("Exec accepted empty command")
 	}
@@ -370,5 +380,143 @@ func TestInvalidScalars(t *testing.T) {
 		if _, err := c.Node("n1").VM(100).Status(t.Context()); err == nil {
 			t.Errorf("accepted invalid status: %s", body)
 		}
+	}
+}
+
+func TestCloudInitKeyEncoding(t *testing.T) {
+	const keys = "ssh-ed25519 A+B/C= user%one\nssh-ed25519 D= two"
+	const encoded = "ssh-ed25519%20A%2BB%2FC%3D%20user%25one%0Assh-ed25519%20D%3D%20two"
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "GET":
+			fmt.Fprintf(w, `{"data":{"sshkeys":%q}}`, encoded)
+		case strings.HasSuffix(r.URL.Path, "/lxc"):
+			if got := r.FormValue("ssh-public-keys"); got != keys {
+				t.Errorf("container keys = %q, want raw text", got)
+			}
+			fmt.Fprintf(w, `{"data":%q}`, upid)
+		default:
+			if got := r.FormValue("sshkeys"); got != encoded {
+				t.Errorf("VM keys = %q, want %q", got, encoded)
+			}
+			io.WriteString(w, `{"data":null}`)
+		}
+	}, pve.Config{})
+	node := c.Node("pve4")
+	vm := node.VM(101)
+	cfg, err := vm.Config(t.Context(), nil)
+	if err != nil || cfg.SSHKeys == nil || *cfg.SSHKeys != keys {
+		t.Fatalf("VM keys = %v, %v", cfg.SSHKeys, err)
+	}
+	if err := vm.UpdateConfig(t.Context(), &pve.VMUpdateConfigParams{SSHKeys: cfg.SSHKeys}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := node.CreateContainer(t.Context(), pve.NodeCreateContainerParams{VMID: 602, OSTemplate: "local:vztmpl/os.tar.zst", SSHPublicKeys: cfg.SSHKeys}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEmptyListElements(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		var data struct {
+			Command []string `json:"command"`
+		}
+		if err := json.UnmarshalRead(r.Body, &data); err != nil {
+			t.Error(err)
+		}
+		if !reflect.DeepEqual(data.Command, []string{"printf", "[%s]", ""}) {
+			t.Errorf("command = %q, want empty final argument", data.Command)
+		}
+		io.WriteString(w, `{"data":{"pid":1}}`)
+	}, pve.Config{})
+	_, err := c.Node("n1").VM(100).Agent().Exec(t.Context(), pve.GuestAgentExecParams{Command: []string{"printf", "[%s]", ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExplicitListValues(t *testing.T) {
+	for _, list := range [][]string{{}, {"0"}} {
+		c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+			var fields map[string][]string
+			if err := json.UnmarshalRead(r.Body, &fields); err != nil {
+				t.Error(err)
+			}
+			want := map[string][]string{"mailto": list, "mailto-user": {"operator@pve"}}
+			if !reflect.DeepEqual(fields, want) {
+				t.Errorf("notification fields = %#v, want %#v", fields, want)
+			}
+			io.WriteString(w, `{"data":null}`)
+		}, pve.Config{})
+		err := c.Cluster().Notifications().UpdateEndpointsSendmailByName(t.Context(), "alerts", &pve.NotificationsUpdateEndpointsSendmailByNameParams{
+			Mailto: list, MailtoUser: []string{"operator@pve"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestKeyedMigrationResults(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"data":{"running":1,"allowed_nodes":["pve3"],"not_allowed_nodes":{
+			"pve2":{"unavailable_storages":["data"],"blocking-ha-resources":[{"sid":"vm:101","cause":"affinity"}],"extra-rule":false}
+		}}}`)
+	}, pve.Config{})
+	result, err := c.Node("pve1").VM(101).MigrationPreconditions(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked := result.NotAllowedNodes["pve2"]
+	if !reflect.DeepEqual(blocked.UnavailableStorages, []string{"data"}) || len(blocked.BlockingHAResources) != 1 || blocked.BlockingHAResources[0].SID != "vm:101" || string(blocked.Extra["extra-rule"]) != "false" {
+		t.Errorf("migration constraints = %+v", blocked)
+	}
+}
+
+func TestBulkGuestSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		vms         []int64
+		contentType string
+		body        string
+	}{
+		{name: "all", contentType: "application/x-www-form-urlencoded"},
+		{name: "none", vms: []int64{}, contentType: "application/json", body: `{"vms":[]}`},
+		{name: "selected", vms: []int64{102, 101}, contentType: "application/x-www-form-urlencoded", body: "vms=102&vms=101"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				if got := r.Header.Get("Content-Type"); got != tc.contentType || string(body) != tc.body {
+					t.Errorf("guest filter = %s %q, want %s %q", got, body, tc.contentType, tc.body)
+				}
+				fmt.Fprintf(w, `{"data":%q}`, upid)
+			}, pve.Config{})
+			id, err := c.Cluster().BulkActionGuestShutdown(t.Context(), &pve.ClusterBulkActionGuestShutdownParams{VMs: tc.vms})
+			if err != nil || id != upid {
+				t.Errorf("BulkActionGuestShutdown = %q, %v", id, err)
+			}
+		})
+	}
+}
+
+func TestDelayedWorkerCompletion(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("background_delay") != "3" && r.FormValue("delay") != "3" {
+			t.Error("request did not specify a completion delay")
+		}
+		io.WriteString(w, `{"data":null}`)
+	}, pve.Config{})
+	node := c.Node("pve4")
+	id, err := node.VM(100).UpdateConfigAsync(t.Context(), &pve.VMUpdateConfigAsyncParams{BackgroundDelay: new(int64(3)), Cores: new(4)})
+	if err != nil || id != "" {
+		t.Errorf("completed config update = %q, %v, want empty UPID", id, err)
+	}
+	id, err = node.Storage("local").DeleteVolume(t.Context(), "local:iso/old.iso", &pve.NodeStorageDeleteVolumeParams{Delay: new(int64(3))})
+	if err != nil || id != "" {
+		t.Errorf("completed deletion = %q, %v, want empty UPID", id, err)
 	}
 }

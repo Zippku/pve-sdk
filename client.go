@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 )
 
@@ -121,6 +122,12 @@ func (r route) child(path string, args ...string) route {
 
 // Do sends an API-relative, escaped path and decodes data into dst, or discards it if nil.
 func (c *Client) Do(ctx context.Context, method, path string, params url.Values, dst any) (Metadata, error) {
+	if dst != nil {
+		v := reflect.ValueOf(dst)
+		if v.Kind() != reflect.Pointer || v.IsNil() {
+			return Metadata{}, errors.New("pve: destination must be a non-nil pointer or nil")
+		}
+	}
 	decoded, err := url.PathUnescape(path)
 	if err != nil || !strings.HasPrefix(path, "/") || strings.ContainsAny(path, "?#") || (decoded != "/" && !validPath(decoded[1:])) {
 		return Metadata{}, errors.New("pve: expected an escaped API path starting with /")
@@ -161,13 +168,17 @@ func (r route) newRequest(ctx context.Context, method string, params any) (*http
 	}
 	endpoint := c.base + r.path
 	var body io.Reader
+	var contentType string
 	switch method {
 	case http.MethodGet, http.MethodDelete:
-		if len(values) != 0 {
+		if len(values.Values) != 0 {
 			endpoint += "?" + values.Encode()
 		}
 	case http.MethodPut, http.MethodPost:
-		body = strings.NewReader(values.Encode())
+		body, contentType, err = values.body()
+		if err != nil {
+			return nil, err
+		}
 	default:
 		return nil, fmt.Errorf("pve: unsupported method %q", method)
 	}
@@ -176,7 +187,7 @@ func (r route) newRequest(ctx context.Context, method string, params any) (*http
 		return nil, fmt.Errorf("pve: build request: %w", err)
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Content-Type", contentType)
 	}
 	if c.authorization != "" {
 		req.Header.Set("Authorization", c.authorization)

@@ -141,6 +141,9 @@ func writeParams(b *bytes.Buffer, name string, params map[string]field) (string,
 			return "", err
 		}
 		tag := k
+		if f.Format == "urlencoded" {
+			tag += ",urlencoded"
+		}
 		switch {
 		case strings.HasSuffix(k, "[n]"):
 			typ = "map[int]" + typ
@@ -166,6 +169,12 @@ func resultType(b *bytes.Buffer, name, key string, f field) (string, error) {
 	switch {
 	case name == "ClusterNextIDResult":
 		return "int", nil
+	case f.Additional.field != nil:
+		if len(f.Properties) > 0 {
+			return "", fmt.Errorf("mixed fixed and dynamic properties in %s", name)
+		}
+		typ, err := resultType(b, name+"Value", key, *f.Additional.field)
+		return "map[string]" + typ, err
 	case f.Type == "array" || f.Items != nil:
 		if f.Items == nil {
 			return "[]RawValue", nil
@@ -173,7 +182,7 @@ func resultType(b *bytes.Buffer, name, key string, f field) (string, error) {
 		typ, err := resultType(b, strings.TrimSuffix(name, "Result")+"Item", key, *f.Items)
 		return "[]" + typ, err
 	case len(f.Properties) != 0:
-		var fields, indexed bytes.Buffer
+		var fields, indexed, decode bytes.Buffer
 		for _, k := range slices.Sorted(maps.Keys(f.Properties)) {
 			v := f.Properties[k]
 			id := identifier(k)
@@ -186,14 +195,26 @@ func resultType(b *bytes.Buffer, name, key string, f field) (string, error) {
 				fmt.Fprintf(&indexed, "%q: &v.%s,\n", prefix, id)
 				continue
 			}
-			if v.Optional != 0 && !strings.HasPrefix(typ, "[]") && typ != "Object" && typ != "RawValue" {
+			if v.Optional != 0 && !strings.HasPrefix(typ, "[]") && !strings.HasPrefix(typ, "map[") && typ != "Object" && typ != "RawValue" {
 				typ = "*" + typ
+			}
+			if v.Format == "urlencoded" {
+				if typ != "*string" {
+					return "", fmt.Errorf("unexpected URL-encoded field %s.%s", name, id)
+				}
+				fmt.Fprintf(&decode, "if err := unescape(v.%s); err != nil { return err }\n", id)
 			}
 			fmt.Fprintf(&fields, "%s %s `json:%q`\n", id, typ, k)
 		}
 		fmt.Fprintf(b, "type %s struct {\n%sExtra Object `json:\",embed\"`\n}\n\n", name, fields.String())
-		if indexed.Len() > 0 {
-			fmt.Fprintf(b, "func (v *%s) unpack() error { return unpack(v.Extra, map[string]*map[int]string{\n%s}) }\n\n", name, indexed.String())
+		if indexed.Len() > 0 || decode.Len() > 0 {
+			fmt.Fprintf(b, "func (v *%s) unpack() error {\n%s", name, decode.String())
+			if indexed.Len() != 0 {
+				fmt.Fprintf(b, "return unpack(v.Extra, map[string]*map[int]string{\n%s})\n", indexed.String())
+			} else {
+				fmt.Fprintln(b, "return nil")
+			}
+			fmt.Fprint(b, "}\n\n")
 		}
 		return name, nil
 	case f.Type == "object" || (f.Type == "" && key == ""):

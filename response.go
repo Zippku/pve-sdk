@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -64,6 +65,10 @@ func responseError(resp *http.Response) *APIError {
 	if json.UnmarshalRead(io.LimitReader(resp.Body, maxErrorSize), &body) == nil {
 		err.Message = body.Message
 		err.Errors = body.Errors
+	}
+	if err.Message == "" {
+		// Authentication errors can have only an HTTP reason phrase.
+		_, err.Message, _ = strings.Cut(resp.Status, " ")
 	}
 	return err
 }
@@ -147,6 +152,18 @@ func readBool(d *jsontext.Decoder, dst *bool) error {
 	default:
 		return errors.New("invalid PVE boolean")
 	}
+	return nil
+}
+
+func unescape(value *string) error {
+	if value == nil {
+		return nil
+	}
+	text, err := url.PathUnescape(*value)
+	if err != nil {
+		return fmt.Errorf("pve: decode URL-encoded property: %w", err)
+	}
+	*value = text
 	return nil
 }
 

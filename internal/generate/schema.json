@@ -218,6 +218,23 @@
           },
           "tokens": {
             "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "comment": {
+                  "type": "string",
+                  "optional": 1
+                },
+                "expire": {
+                  "type": "integer",
+                  "optional": 1
+                },
+                "privsep": {
+                  "type": "boolean",
+                  "optional": 1
+                }
+              }
+            },
             "optional": 1
           }
         }
@@ -6589,7 +6606,9 @@
               "type": "integer",
               "optional": 1
             },
-            "type": {}
+            "type": {
+              "type": "string"
+            }
           }
         }
       }
@@ -7025,16 +7044,131 @@
         "type": "object",
         "properties": {
           "mds": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "addr": {
+                  "type": "string",
+                  "optional": 1
+                },
+                "ceph_release": {
+                  "type": "string"
+                },
+                "ceph_version": {
+                  "type": "string"
+                },
+                "ceph_version_short": {
+                  "type": "string"
+                },
+                "hostname": {
+                  "type": "string"
+                },
+                "mem_swap_kb": {
+                  "type": "integer"
+                },
+                "mem_total_kb": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string",
+                  "optional": 1
+                }
+              }
+            }
           },
           "mgr": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "addr": {
+                  "type": "string",
+                  "optional": 1
+                },
+                "ceph_release": {
+                  "type": "string"
+                },
+                "ceph_version": {
+                  "type": "string"
+                },
+                "ceph_version_short": {
+                  "type": "string"
+                },
+                "hostname": {
+                  "type": "string"
+                },
+                "mem_swap_kb": {
+                  "type": "integer"
+                },
+                "mem_total_kb": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string",
+                  "optional": 1
+                }
+              }
+            }
           },
           "mon": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "addrs": {
+                  "type": "string",
+                  "optional": 1
+                },
+                "ceph_release": {
+                  "type": "string"
+                },
+                "ceph_version": {
+                  "type": "string"
+                },
+                "ceph_version_short": {
+                  "type": "string"
+                },
+                "hostname": {
+                  "type": "string"
+                },
+                "mem_swap_kb": {
+                  "type": "integer"
+                },
+                "mem_total_kb": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string",
+                  "optional": 1
+                }
+              }
+            }
           },
           "node": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "buildcommit": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "object",
+                  "properties": {
+                    "parts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "str": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "osd": {
             "type": "array",
@@ -7524,7 +7658,35 @@
                   "optional": 1
                 },
                 "nodes": {
-                  "type": "object"
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "optional": 1
+                      },
+                      "paths-active": {
+                        "type": "integer",
+                        "optional": 1
+                      },
+                      "paths-expected": {
+                        "type": "integer",
+                        "optional": 1
+                      },
+                      "paths-total": {
+                        "type": "integer",
+                        "optional": 1
+                      },
+                      "size": {
+                        "type": "integer",
+                        "optional": 1
+                      },
+                      "state": {
+                        "type": "string"
+                      }
+                    }
+                  }
                 },
                 "size": {
                   "type": "integer",
@@ -7544,7 +7706,39 @@
             }
           },
           "nodes": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "apply-error": {
+                  "type": "string",
+                  "optional": 1
+                },
+                "error": {
+                  "type": "string",
+                  "optional": 1
+                },
+                "iscsi-initiator-name": {
+                  "type": "string",
+                  "optional": 1
+                },
+                "nvme-host-nqn": {
+                  "type": "string",
+                  "optional": 1
+                },
+                "other-maps": {
+                  "type": "integer",
+                  "optional": 1
+                },
+                "state": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "integer",
+                  "optional": 1
+                }
+              }
+            }
           }
         }
       }
@@ -13510,6 +13704,7 @@
         },
         "sshkeys": {
           "type": "string",
+          "format": "urlencoded",
           "optional": 1
         },
         "start": {
@@ -15483,6 +15678,7 @@
           },
           "sshkeys": {
             "type": "string",
+            "format": "urlencoded",
             "optional": 1
           },
           "startdate": {
@@ -15849,6 +16045,7 @@
         },
         "sshkeys": {
           "type": "string",
+          "format": "urlencoded",
           "optional": 1
         },
         "startdate": {
@@ -16209,6 +16406,7 @@
         },
         "sshkeys": {
           "type": "string",
+          "format": "urlencoded",
           "optional": 1
         },
         "startdate": {
@@ -17165,6 +17363,52 @@
           },
           "not_allowed_nodes": {
             "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "blocking-ha-resources": {
+                  "type": "array",
+                  "optional": 1,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "cause": {
+                        "type": "string"
+                      },
+                      "sid": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "guest-identity-unsupported": {
+                  "type": "object",
+                  "optional": 1,
+                  "properties": {
+                    "required-version": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "unavailable-resources": {
+                  "type": "array",
+                  "optional": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "unavailable_storages": {
+                  "type": "array",
+                  "optional": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
             "optional": 1
           },
           "running": {
@@ -19874,6 +20118,38 @@
           },
           "not-allowed-nodes": {
             "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "blocking-ha-resources": {
+                  "type": "array",
+                  "optional": 1,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "cause": {
+                        "type": "string"
+                      },
+                      "sid": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "guest-identity-unsupported": {
+                  "type": "object",
+                  "optional": 1,
+                  "properties": {
+                    "required-version": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
             "optional": 1
           },
           "running": {

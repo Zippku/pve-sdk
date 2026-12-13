@@ -192,17 +192,24 @@ func (r Access) DeleteUser(ctx context.Context, userid string) error {
 	return r.route.child("/users/{userid}", userid).execute(ctx, "DELETE", nil)
 }
 
+type AccessUserResultTokensValue struct {
+	Comment *string `json:"comment"`
+	Expire  *int64  `json:"expire"`
+	Privsep *bool   `json:"privsep"`
+	Extra   Object  `json:",embed"`
+}
+
 type AccessUserResult struct {
-	Comment   *string  `json:"comment"`
-	Email     *string  `json:"email"`
-	Enable    *bool    `json:"enable"`
-	Expire    *int64   `json:"expire"`
-	Firstname *string  `json:"firstname"`
-	Groups    []string `json:"groups"`
-	Keys      *string  `json:"keys"`
-	Lastname  *string  `json:"lastname"`
-	Tokens    Object   `json:"tokens"`
-	Extra     Object   `json:",embed"`
+	Comment   *string                                `json:"comment"`
+	Email     *string                                `json:"email"`
+	Enable    *bool                                  `json:"enable"`
+	Expire    *int64                                 `json:"expire"`
+	Firstname *string                                `json:"firstname"`
+	Groups    []string                               `json:"groups"`
+	Keys      *string                                `json:"keys"`
+	Lastname  *string                                `json:"lastname"`
+	Tokens    map[string]AccessUserResultTokensValue `json:"tokens"`
+	Extra     Object                                 `json:",embed"`
 }
 
 // User calls GET /access/users/{userid}.
@@ -2644,25 +2651,25 @@ func (r HA) Status(ctx context.Context) ([]Object, error) {
 }
 
 type HAStatusCurrentItem struct {
-	ArmedState               *string  `json:"armed-state"`
-	AutoRebalance            *bool    `json:"auto-rebalance"`
-	CrmState                 *string  `json:"crm_state"`
-	Failback                 *bool    `json:"failback"`
-	ID                       string   `json:"id"`
-	MaintenanceRequestQueued *bool    `json:"maintenance-request-queued"`
-	MaintenanceRequested     *bool    `json:"maintenance-requested"`
-	MaxRelocate              *int64   `json:"max_relocate"`
-	MaxRestart               *int64   `json:"max_restart"`
-	Node                     string   `json:"node"`
-	Quorate                  *bool    `json:"quorate"`
-	RequestState             *string  `json:"request_state"`
-	ResourceMode             *string  `json:"resource_mode"`
-	SID                      *string  `json:"sid"`
-	State                    *string  `json:"state"`
-	Status                   string   `json:"status"`
-	Timestamp                *int64   `json:"timestamp"`
-	Type                     RawValue `json:"type"`
-	Extra                    Object   `json:",embed"`
+	ArmedState               *string `json:"armed-state"`
+	AutoRebalance            *bool   `json:"auto-rebalance"`
+	CrmState                 *string `json:"crm_state"`
+	Failback                 *bool   `json:"failback"`
+	ID                       string  `json:"id"`
+	MaintenanceRequestQueued *bool   `json:"maintenance-request-queued"`
+	MaintenanceRequested     *bool   `json:"maintenance-requested"`
+	MaxRelocate              *int64  `json:"max_relocate"`
+	MaxRestart               *int64  `json:"max_restart"`
+	Node                     string  `json:"node"`
+	Quorate                  *bool   `json:"quorate"`
+	RequestState             *string `json:"request_state"`
+	ResourceMode             *string `json:"resource_mode"`
+	SID                      *string `json:"sid"`
+	State                    *string `json:"state"`
+	Status                   string  `json:"status"`
+	Timestamp                *int64  `json:"timestamp"`
+	Type                     string  `json:"type"`
+	Extra                    Object  `json:",embed"`
 }
 
 // StatusCurrent calls GET /cluster/ha/status/current.
@@ -2872,6 +2879,54 @@ type ClusterCephMetadataParams struct {
 	Scope *string `pve:"scope"`
 }
 
+type ClusterCephMetadataResultMDSValue struct {
+	Addr             *string `json:"addr"`
+	CephRelease      string  `json:"ceph_release"`
+	CephVersion      string  `json:"ceph_version"`
+	CephVersionShort string  `json:"ceph_version_short"`
+	Hostname         string  `json:"hostname"`
+	MemSwapKb        int64   `json:"mem_swap_kb"`
+	MemTotalKb       int64   `json:"mem_total_kb"`
+	Name             *string `json:"name"`
+	Extra            Object  `json:",embed"`
+}
+
+type ClusterCephMetadataResultMgrValue struct {
+	Addr             *string `json:"addr"`
+	CephRelease      string  `json:"ceph_release"`
+	CephVersion      string  `json:"ceph_version"`
+	CephVersionShort string  `json:"ceph_version_short"`
+	Hostname         string  `json:"hostname"`
+	MemSwapKb        int64   `json:"mem_swap_kb"`
+	MemTotalKb       int64   `json:"mem_total_kb"`
+	Name             *string `json:"name"`
+	Extra            Object  `json:",embed"`
+}
+
+type ClusterCephMetadataResultMonValue struct {
+	Addrs            *string `json:"addrs"`
+	CephRelease      string  `json:"ceph_release"`
+	CephVersion      string  `json:"ceph_version"`
+	CephVersionShort string  `json:"ceph_version_short"`
+	Hostname         string  `json:"hostname"`
+	MemSwapKb        int64   `json:"mem_swap_kb"`
+	MemTotalKb       int64   `json:"mem_total_kb"`
+	Name             *string `json:"name"`
+	Extra            Object  `json:",embed"`
+}
+
+type ClusterCephMetadataResultNodeValueVersion struct {
+	Parts []string `json:"parts"`
+	Str   string   `json:"str"`
+	Extra Object   `json:",embed"`
+}
+
+type ClusterCephMetadataResultNodeValue struct {
+	Buildcommit string                                    `json:"buildcommit"`
+	Version     ClusterCephMetadataResultNodeValueVersion `json:"version"`
+	Extra       Object                                    `json:",embed"`
+}
+
 type ClusterCephMetadataResultOSDItem struct {
 	BackAddr         string  `json:"back_addr"`
 	CephRelease      string  `json:"ceph_release"`
@@ -2891,12 +2946,12 @@ type ClusterCephMetadataResultOSDItem struct {
 }
 
 type ClusterCephMetadataResult struct {
-	MDS   Object                             `json:"mds"`
-	Mgr   Object                             `json:"mgr"`
-	Mon   Object                             `json:"mon"`
-	Node  Object                             `json:"node"`
-	OSD   []ClusterCephMetadataResultOSDItem `json:"osd"`
-	Extra Object                             `json:",embed"`
+	MDS   map[string]ClusterCephMetadataResultMDSValue  `json:"mds"`
+	Mgr   map[string]ClusterCephMetadataResultMgrValue  `json:"mgr"`
+	Mon   map[string]ClusterCephMetadataResultMonValue  `json:"mon"`
+	Node  map[string]ClusterCephMetadataResultNodeValue `json:"node"`
+	OSD   []ClusterCephMetadataResultOSDItem            `json:"osd"`
+	Extra Object                                        `json:",embed"`
 }
 
 // Metadata calls GET /cluster/ceph/metadata.
@@ -3099,23 +3154,44 @@ func (r Cluster) SAN(ctx context.Context) ([]ClusterSANItem, error) {
 	return request[[]ClusterSANItem](ctx, r.route.child("/san"), "GET", nil)
 }
 
+type ClusterSANStatusResultLUNsItemNodesValue struct {
+	Name          *string `json:"name"`
+	PathsActive   *int64  `json:"paths-active"`
+	PathsExpected *int64  `json:"paths-expected"`
+	PathsTotal    *int64  `json:"paths-total"`
+	Size          *int64  `json:"size"`
+	State         string  `json:"state"`
+	Extra         Object  `json:",embed"`
+}
+
 type ClusterSANStatusResultLUNsItem struct {
-	Explicit         bool    `json:"explicit"`
-	MultipathStorage *string `json:"multipath-storage"`
-	Name             *string `json:"name"`
-	Native           *bool   `json:"native"`
-	Nodes            Object  `json:"nodes"`
-	Size             *int64  `json:"size"`
-	State            string  `json:"state"`
-	UsedByStorage    *string `json:"used-by-storage"`
-	WWID             string  `json:"wwid"`
-	Extra            Object  `json:",embed"`
+	Explicit         bool                                                `json:"explicit"`
+	MultipathStorage *string                                             `json:"multipath-storage"`
+	Name             *string                                             `json:"name"`
+	Native           *bool                                               `json:"native"`
+	Nodes            map[string]ClusterSANStatusResultLUNsItemNodesValue `json:"nodes"`
+	Size             *int64                                              `json:"size"`
+	State            string                                              `json:"state"`
+	UsedByStorage    *string                                             `json:"used-by-storage"`
+	WWID             string                                              `json:"wwid"`
+	Extra            Object                                              `json:",embed"`
+}
+
+type ClusterSANStatusResultNodesValue struct {
+	ApplyError         *string `json:"apply-error"`
+	Error              *string `json:"error"`
+	ISCSIInitiatorName *string `json:"iscsi-initiator-name"`
+	NvmeHostNqn        *string `json:"nvme-host-nqn"`
+	OtherMaps          *int64  `json:"other-maps"`
+	State              string  `json:"state"`
+	Time               *int64  `json:"time"`
+	Extra              Object  `json:",embed"`
 }
 
 type ClusterSANStatusResult struct {
-	LUNs  []ClusterSANStatusResultLUNsItem `json:"luns"`
-	Nodes Object                           `json:"nodes"`
-	Extra Object                           `json:",embed"`
+	LUNs  []ClusterSANStatusResultLUNsItem            `json:"luns"`
+	Nodes map[string]ClusterSANStatusResultNodesValue `json:"nodes"`
+	Extra Object                                      `json:",embed"`
 }
 
 // SANStatus calls GET /cluster/san/status.
@@ -5250,7 +5326,7 @@ type NodeCreateVMParams struct {
 	SMP                   *int64         `pve:"smp"`
 	Sockets               *int           `pve:"sockets"`
 	SPICEEnhancements     *string        `pve:"spice_enhancements"`
-	SSHKeys               *string        `pve:"sshkeys"`
+	SSHKeys               *string        `pve:"sshkeys,urlencoded"`
 	Start                 *bool          `pve:"start"`
 	StartDate             *string        `pve:"startdate"`
 	Startup               *string        `pve:"startup"`
@@ -5949,6 +6025,9 @@ type VMConfigResult struct {
 }
 
 func (v *VMConfigResult) unpack() error {
+	if err := unescape(v.SSHKeys); err != nil {
+		return err
+	}
 	return unpack(v.Extra, map[string]*map[int]string{
 		"hostpci":  &v.HostPCI,
 		"ide":      &v.IDE,
@@ -6043,7 +6122,7 @@ type VMUpdateConfigAsyncParams struct {
 	SMP                  *int64         `pve:"smp"`
 	Sockets              *int           `pve:"sockets"`
 	SPICEEnhancements    *string        `pve:"spice_enhancements"`
-	SSHKeys              *string        `pve:"sshkeys"`
+	SSHKeys              *string        `pve:"sshkeys,urlencoded"`
 	StartDate            *string        `pve:"startdate"`
 	Startup              *string        `pve:"startup"`
 	Tablet               *bool          `pve:"tablet"`
@@ -6137,7 +6216,7 @@ type VMUpdateConfigParams struct {
 	SMP               *int64         `pve:"smp"`
 	Sockets           *int           `pve:"sockets"`
 	SPICEEnhancements *string        `pve:"spice_enhancements"`
-	SSHKeys           *string        `pve:"sshkeys"`
+	SSHKeys           *string        `pve:"sshkeys,urlencoded"`
 	StartDate         *string        `pve:"startdate"`
 	Startup           *string        `pve:"startup"`
 	Tablet            *bool          `pve:"tablet"`
@@ -6487,17 +6566,37 @@ type VMMigrationPreconditionsResultLocalDisksItem struct {
 	Extra    Object `json:",embed"`
 }
 
+type VMMigrationPreconditionsResultNotAllowedNodesValueBlockingHAResourcesItem struct {
+	Cause string `json:"cause"`
+	SID   string `json:"sid"`
+	Extra Object `json:",embed"`
+}
+
+type VMMigrationPreconditionsResultNotAllowedNodesValueGuestIdentityUnsupported struct {
+	RequiredVersion string `json:"required-version"`
+	Version         string `json:"version"`
+	Extra           Object `json:",embed"`
+}
+
+type VMMigrationPreconditionsResultNotAllowedNodesValue struct {
+	BlockingHAResources      []VMMigrationPreconditionsResultNotAllowedNodesValueBlockingHAResourcesItem `json:"blocking-ha-resources"`
+	GuestIdentityUnsupported *VMMigrationPreconditionsResultNotAllowedNodesValueGuestIdentityUnsupported `json:"guest-identity-unsupported"`
+	UnavailableResources     []string                                                                    `json:"unavailable-resources"`
+	UnavailableStorages      []string                                                                    `json:"unavailable_storages"`
+	Extra                    Object                                                                      `json:",embed"`
+}
+
 type VMMigrationPreconditionsResult struct {
-	AllowedNodes         []string                                       `json:"allowed_nodes"`
-	DependentHAResources []string                                       `json:"dependent-ha-resources"`
-	HasDBusVMState       bool                                           `json:"has-dbus-vmstate"`
-	LocalDisks           []VMMigrationPreconditionsResultLocalDisksItem `json:"local_disks"`
-	LocalResources       []string                                       `json:"local_resources"`
-	MappedResourceInfo   Object                                         `json:"mapped-resource-info"`
-	MappedResources      []string                                       `json:"mapped-resources"`
-	NotAllowedNodes      Object                                         `json:"not_allowed_nodes"`
-	Running              bool                                           `json:"running"`
-	Extra                Object                                         `json:",embed"`
+	AllowedNodes         []string                                                      `json:"allowed_nodes"`
+	DependentHAResources []string                                                      `json:"dependent-ha-resources"`
+	HasDBusVMState       bool                                                          `json:"has-dbus-vmstate"`
+	LocalDisks           []VMMigrationPreconditionsResultLocalDisksItem                `json:"local_disks"`
+	LocalResources       []string                                                      `json:"local_resources"`
+	MappedResourceInfo   Object                                                        `json:"mapped-resource-info"`
+	MappedResources      []string                                                      `json:"mapped-resources"`
+	NotAllowedNodes      map[string]VMMigrationPreconditionsResultNotAllowedNodesValue `json:"not_allowed_nodes"`
+	Running              bool                                                          `json:"running"`
+	Extra                Object                                                        `json:",embed"`
 }
 
 // MigrationPreconditions calls GET /nodes/{node}/qemu/{vmid}/migrate.
@@ -7457,12 +7556,30 @@ type ContainerMigrationPreconditionsParams struct {
 	Target *string `pve:"target"`
 }
 
+type ContainerMigrationPreconditionsResultNotAllowedNodesValueBlockingHAResourcesItem struct {
+	Cause string `json:"cause"`
+	SID   string `json:"sid"`
+	Extra Object `json:",embed"`
+}
+
+type ContainerMigrationPreconditionsResultNotAllowedNodesValueGuestIdentityUnsupported struct {
+	RequiredVersion string `json:"required-version"`
+	Version         string `json:"version"`
+	Extra           Object `json:",embed"`
+}
+
+type ContainerMigrationPreconditionsResultNotAllowedNodesValue struct {
+	BlockingHAResources      []ContainerMigrationPreconditionsResultNotAllowedNodesValueBlockingHAResourcesItem `json:"blocking-ha-resources"`
+	GuestIdentityUnsupported *ContainerMigrationPreconditionsResultNotAllowedNodesValueGuestIdentityUnsupported `json:"guest-identity-unsupported"`
+	Extra                    Object                                                                             `json:",embed"`
+}
+
 type ContainerMigrationPreconditionsResult struct {
-	AllowedNodes         []string `json:"allowed-nodes"`
-	DependentHAResources []string `json:"dependent-ha-resources"`
-	NotAllowedNodes      Object   `json:"not-allowed-nodes"`
-	Running              bool     `json:"running"`
-	Extra                Object   `json:",embed"`
+	AllowedNodes         []string                                                             `json:"allowed-nodes"`
+	DependentHAResources []string                                                             `json:"dependent-ha-resources"`
+	NotAllowedNodes      map[string]ContainerMigrationPreconditionsResultNotAllowedNodesValue `json:"not-allowed-nodes"`
+	Running              bool                                                                 `json:"running"`
+	Extra                Object                                                               `json:",embed"`
 }
 
 // MigrationPreconditions calls GET /nodes/{node}/lxc/{vmid}/migrate.
