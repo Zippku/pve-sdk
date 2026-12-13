@@ -89,15 +89,27 @@ not automatically retry failed operations.
 - `Wait` polls the node named in the UPID. `Task.Wait` accepts a custom
   interval. `OK` and `WARNINGS: N` are successful; inspect `ExitStatus` for
   warnings. Other terminal failures return a `*pve.TaskError` and final status.
+  `VM.UpdateConfigAsync` and `NodeStorage.DeleteVolume` can finish during
+  their requested delay. An empty UPID with no error means there is no worker
+  left to wait for in that case.
 - Canceling the wait leaves the worker running. Use `node.Task(upid).Stop(ctx)`
   only when you intend to stop the server task. Use `Log` for paged lines or
   `DownloadLog` for the complete stream.
 - Pass `nil` for an optional parameter struct. Inside it, `nil` omits an
   optional scalar; `new(false)`, `new(0)` and `new("")` send explicit values.
-  Slices encode repeated keys. Indexed options like `net0` and `scsi1` use
+  Slices encode repeated keys. Typed writes use JSON when form encoding would
+  lose an empty string, an empty list or a single `"0"` list item. A nil slice
+  omits the field. Indexed options like `net0` and `scsi1` use
   `map[int]string`. Supply PVE property strings without form escaping.
+- Pass plain multiline public keys to `SSHKeys` (QEMU) or `SSHPublicKeys`
+  (LXC). As of v0.2.0, the typed VM methods handle the extra URL encoding
+  required by cloud-init. Remove any manual escaping used with v0.1.0.
 - Pass unescaped IDs to resource methods. Use `Pools().List` with `PoolID`
   for nested pools, not the deprecated single-segment pool route.
+
+**Bulk operations:** a nil `VMs` slice omits the filter, so PVE can act on
+all eligible guests. A non-nil empty slice sends `[]` and selects none on
+PVE 9.3.1. Check the selection before submitting a bulk operation.
 
 Use the configuration digest to avoid overwriting a concurrent update:
 
@@ -149,7 +161,8 @@ and [user management](https://pve.proxmox.com/pve-docs/chapter-pveum.html).
 `node.Storage("local").Upload(ctx, params, src)` streams exactly `params.Size`
 bytes from an `io.Reader`. Set `Content` to `iso`, `vztmpl` or `import`, and
 use a plain `Filename`. Supply both `ChecksumAlgorithm` and `Checksum` or
-neither. The caller owns the reader. The result is a UPID, not a volume ID.
+neither. The caller owns the reader. A short source aborts the upload before
+the final multipart boundary. The result is a UPID, not a volume ID.
 
 `FileRestoreDownload` accepts the base64 path from the file-restore listing.
 It, `Task.DownloadLog` and `Node.Journal` return streams. Close them after
@@ -168,10 +181,17 @@ per-field `Errors`. Server messages may contain sensitive inputs. Network
 and context errors support `errors.Is`.
 
 The SDK decodes the `data` envelope. Unspecified objects use `pve.Object`;
-additional properties are retained in `Extra` as raw JSON. PVE validates
-formats, ranges and combinations that depend on a storage or network plugin.
+additional properties are retained in `Extra` as raw JSON. In v0.2.0, keyed
+objects with a declared schema use typed maps instead of `pve.Object`. This
+affects user tokens, Ceph metadata, SAN status and migration constraints. For
+example, read `result.NotAllowedNodes["pve2"].UnavailableStorages` from a VM's
+`MigrationPreconditions` result. HA status `Type` is now a string.
+
+PVE validates formats, ranges and combinations that depend on a storage or
+network plugin.
 For new endpoints or envelope metadata, use `Do` with an escaped API-relative
-path, `url.Values` and a destination pointer:
+path, `url.Values` and a destination pointer. `Do` sends the supplied values
+as query or form fields without applying schema-specific encoding:
 
 ```go
 func page(ctx context.Context, c *pve.Client) ([]pve.NodeTasksItem, *int64, error) {
