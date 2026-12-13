@@ -187,6 +187,10 @@ affects user tokens, Ceph metadata, SAN status and migration constraints. For
 example, read `result.NotAllowedNodes["pve2"].UnavailableStorages` from a VM's
 `MigrationPreconditions` result. HA status `Type` is now a string.
 
+`Node.VZDumpDefaults` accepts both the documented property strings and the
+objects returned by PVE 9.3.1 for `performance` and `fleecing`. It returns
+property strings in both cases. `ExcludePath` is always a slice.
+
 PVE validates formats, ranges and combinations that depend on a storage or
 network plugin.
 For new endpoints or envelope metadata, use `Do` with an escaped API-relative
@@ -205,10 +209,13 @@ func page(ctx context.Context, c *pve.Client) ([]pve.NodeTasksItem, *int64, erro
 
 ## Verify and update
 
-Tests use local TLS and WebSocket servers, not a live cluster. The contract
-test invokes every documented operation with the checked-in schema. It checks
-HTTP methods, paths, parameters and representative response shapes. It cannot
-verify cluster ACLs, storage backends or real guest lifecycle behavior.
+Default tests use local TLS and WebSocket servers, not a live cluster. The
+contract test invokes every documented operation with the checked-in schema.
+It checks HTTP methods, paths, parameters and representative response shapes.
+It cannot verify cluster ACLs, storage backends or a real guest lifecycle.
+
+For live tests, use the [disposable KVM lab](lab/README.md). The lab installs
+PVE from a verified ISO. It does not accept an existing cluster or credentials.
 
 ```sh
 go run ./internal/generate -check
