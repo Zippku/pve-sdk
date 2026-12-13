@@ -1,0 +1,27 @@
+services:
+  lab:
+    image: ${LAB_IMAGE:?build the lab image first}
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    group_add: ["${LAB_KVM_GROUP:?missing KVM group}"]
+    security_opt:
+      - no-new-privileges:true
+    devices:
+      - /dev/kvm:/dev/kvm:rw
+    pids_limit: 512
+    mem_limit: ${LAB_LIMIT:?missing memory budget}
+    stop_grace_period: 30s
+    command: ["${LAB_PROFILE:?missing lab profile}"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
+      - /run:rw,noexec,nosuid,nodev,size=64m,mode=0700
+    volumes:
+      - scratch:/work
+      - ${LAB_BINARY:?missing runner}:/runner:ro,Z
+      - ${LAB_MEDIA:?missing installer}:/media/pve.iso:ro,Z
+      - ${LAB_SCHEMA:?missing schema}:/media/schema.json:ro,Z
+      - ${LAB_OUTPUT:?missing report destination}:/out:rw,Z
+
+volumes:
+  scratch: {}

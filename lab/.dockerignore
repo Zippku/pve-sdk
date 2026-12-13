@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!guest.sh
+!guest-init
+!container-init
+!ceph.sh
