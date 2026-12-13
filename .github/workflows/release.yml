@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Validate stable Go module tag
+        run: |
+          number='(0|[1-9][0-9]*)'
+          if [[ ! "${GITHUB_REF_NAME}" =~ ^v[01]\.${number}\.${number}$ ]]; then
+            echo 'Expected a stable v0.x.y or v1.x.y tag' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish API reference and schema
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp internal/generate/schema.json schema.json
+          sha256sum API.md schema.json > SHA256SUMS
+          gh release create "${GITHUB_REF_NAME}" API.md schema.json SHA256SUMS \
+            --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes \
+            --title "${GITHUB_REF_NAME}"
