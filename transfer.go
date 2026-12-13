@@ -22,6 +22,17 @@ type UploadParams struct {
 	Checksum          string
 }
 
+type uploadReader struct{ io.LimitedReader }
+
+func (r *uploadReader) Read(p []byte) (int, error) {
+	n, err := r.LimitedReader.Read(p)
+	if err == io.EOF && r.N > 0 {
+		// Never send the closing multipart boundary for an incomplete image.
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
 // Upload streams Size bytes from src and returns the worker UPID. It does not close src.
 func (r NodeStorage) Upload(ctx context.Context, params UploadParams, src io.Reader) (string, error) {
 	if src == nil || params.Size < 0 || params.Content == "" || params.Filename == "" || strings.ContainsAny(params.Filename, "\r\n\x00\"/\\") {
@@ -63,7 +74,8 @@ func (r NodeStorage) Upload(ctx context.Context, params UploadParams, src io.Rea
 	footer := bytes.NewReader(framing.Bytes()[split:])
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	req.ContentLength = int64(framing.Len()) + params.Size
-	req.Body = io.NopCloser(io.MultiReader(header, io.LimitReader(src, params.Size), footer))
+	image := &uploadReader{io.LimitedReader{R: src, N: params.Size}}
+	req.Body = io.NopCloser(io.MultiReader(header, image, footer))
 	req.GetBody = nil
 	var upid string
 	_, err = upload.sendJSON(req, &upid)

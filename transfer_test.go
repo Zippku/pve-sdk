@@ -1,11 +1,13 @@
 package pve_test
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"reflect"
 	"strings"
@@ -64,8 +66,14 @@ func TestUpload(t *testing.T) {
 
 func TestUploadInvalidInput(t *testing.T) {
 	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if _, err := io.Copy(io.Discard, r.Body); err == nil {
-			t.Error("invalid upload sent a complete request")
+		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		data, err := io.ReadAll(r.Body)
+		if err == nil || bytes.Contains(data, []byte("--"+params["boundary"]+"--")) {
+			t.Error("incomplete upload sent the closing boundary")
 		}
 	}, pve.Config{})
 	for _, params := range []pve.UploadParams{
@@ -74,8 +82,12 @@ func TestUploadInvalidInput(t *testing.T) {
 		{Content: "iso", Filename: "a\r\nb"},
 		{Content: "iso", Filename: "file.iso", Checksum: "abc"},
 	} {
-		if _, err := c.Node("n1").Storage("local").Upload(t.Context(), params, strings.NewReader("")); err == nil {
+		_, err := c.Node("n1").Storage("local").Upload(t.Context(), params, strings.NewReader("abc"))
+		if err == nil {
 			t.Errorf("Upload(%+v) accepted invalid input", params)
+		}
+		if params.Size == 5 && !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Errorf("short upload = %v, want unexpected EOF", err)
 		}
 	}
 }
