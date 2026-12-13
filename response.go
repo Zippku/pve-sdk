@@ -100,6 +100,7 @@ func (r route) sendJSON(req *http.Request, dst any) (Metadata, error) {
 
 // Perl scalars can arrive quoted or numeric depending on their last use.
 var wireOptions = json.WithUnmarshalers(json.JoinUnmarshalers(
+	json.UnmarshalFromFunc(readBackupDefaults),
 	json.UnmarshalFromFunc(readBool),
 	json.UnmarshalFromFunc(readString),
 	json.UnmarshalFromFunc(readNumber[int]),
