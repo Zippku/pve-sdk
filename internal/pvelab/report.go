@@ -41,6 +41,7 @@ const (
 	passed      = "scenario-passed"
 	readPassed  = "read-passed"
 	attempted   = "attempted"
+	rejected    = "expected-rejection"
 )
 
 func newReport(path, profile string) (*report, error) {
@@ -112,7 +113,7 @@ func (r *report) finish(success bool) {
 	r.Stages[len(r.Stages)-1].Passed = success && !r.unknown
 	for index, state := range r.active {
 		op := &r.Operations[index]
-		if success && state != attempted && !r.unknown && op.State != passed {
+		if success && state != attempted && !r.unknown && op.State != passed && (op.State != readPassed || state == passed) {
 			op.State = state
 		} else if op.State == unexercised {
 			op.State = attempted
@@ -153,6 +154,7 @@ func validate(r *report, data []byte) (int, bool, error) {
 	}
 	r.Stages = got.Stages
 	count := 0
+	negative := 0
 	for i, op := range got.Operations {
 		if op.Method != r.Operations[i].Method || op.Path != r.Operations[i].Path {
 			return 0, false, errors.New("unexpected operation")
@@ -163,11 +165,19 @@ func validate(r *report, data []byte) (int, bool, error) {
 				return 0, false, errors.New("invalid read evidence")
 			}
 			count++
+		case rejected:
+			if !negativeCase(op) || r.Profile != "full" {
+				return 0, false, errors.New("invalid rejection evidence")
+			}
+			negative++
 		case attempted, unexercised:
 		default:
 			return 0, false, errors.New("unknown evidence state")
 		}
 		r.Operations[i].State = op.State
+	}
+	if r.Profile == "full" && count+negative != len(r.Operations) {
+		complete = false
 	}
 	return count, complete && count > 0, nil
 }
@@ -211,6 +221,13 @@ func verify(schema, path, profile, out string) error {
 	}
 	fmt.Printf("%d/%d operations observed in passing scenarios; complete=%t\n", count, len(r.Operations), complete)
 	if !complete {
+		if len(r.Stages) == len(scenarios(profile)) {
+			for _, op := range r.Operations {
+				if op.State == unexercised || op.State == attempted {
+					fmt.Println("Incomplete", op.Method, op.Path)
+				}
+			}
+		}
 		return errors.New("incomplete lab")
 	}
 	return nil

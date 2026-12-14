@@ -1,5 +1,6 @@
 #!/bin/sh
 # PID 1 for the isolated LXC lifecycle test.
+exec </tmp/stdin >/tmp/stdout 2>/tmp/stderr
 trap 'exit 0' TERM INT PWR
 while :; do
   /bin/busybox sleep 1

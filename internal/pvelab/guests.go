@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"io"
 	"os"
 	"strings"
@@ -135,13 +134,7 @@ func virtualMachine(ctx context.Context, l *lab) error {
 		return err
 	}
 	l.step = "guest agent"
-	if err := eventually(ctx, 90*time.Second, func(ctx context.Context) (bool, error) {
-		_, err := vm.Agent().Ping(ctx)
-		if api, ok := errors.AsType[*pve.APIError](err); ok && api.StatusCode == 500 {
-			return false, nil
-		}
-		return err == nil, err
-	}); err != nil {
+	if err := agentReady(ctx, vm); err != nil {
 		return err
 	}
 	status, err := vm.Status(ctx)
@@ -179,6 +172,10 @@ func console(ctx context.Context, vm pve.VM) error {
 		return err
 	}
 	defer conn.CloseNow()
+	return checkRFB(ctx, conn)
+}
+
+func checkRFB(ctx context.Context, conn *websocket.Conn) error {
 	var greeting []byte
 	for len(greeting) < 12 {
 		kind, msg, err := conn.Read(ctx)

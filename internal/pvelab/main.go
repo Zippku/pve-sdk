@@ -31,6 +31,7 @@ const (
 type lab struct {
 	profile string
 	nodes   []*machine
+	remote  *machine
 	client  *pve.Client
 	report  *report
 	step    string
@@ -61,7 +62,7 @@ func main() {
 }
 
 func validProfile(profile string) bool {
-	return profile == "single" || profile == "cluster" || profile == "ceph"
+	return profile == "single" || profile == "cluster" || profile == "ceph" || profile == "full"
 }
 
 func run(ctx context.Context, profile string) error {
@@ -96,6 +97,12 @@ func run(ctx context.Context, profile string) error {
 		}
 		if err != nil {
 			fmt.Println("Failed at", l.step)
+			for i, state := range l.report.active {
+				if state == attempted {
+					op := l.report.Operations[i]
+					fmt.Println("Rejected", op.Method, op.Path)
+				}
+			}
 			return err
 		}
 		fmt.Println("Passed", s.name)
@@ -121,10 +128,17 @@ func scenarios(profile string) []scenario {
 	if profile != "single" {
 		steps = append(steps, scenario{"migration", migrate}, scenario{"ha", highAvailability})
 	}
-	if profile == "ceph" {
+	if profile == "ceph" || profile == "full" {
 		steps = append(steps, scenario{"ceph", ceph})
 	}
-	return append(steps, scenario{"cleanup", cleanup})
+	if profile == "full" {
+		steps = append(steps, fullScenarios()...)
+	}
+	steps = append(steps, scenario{"cleanup", cleanup})
+	if profile == "full" {
+		steps = append(steps, scenario{"retire", retire})
+	}
+	return steps
 }
 
 type failure string

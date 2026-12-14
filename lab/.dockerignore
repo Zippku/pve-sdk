@@ -4,3 +4,4 @@
 !guest-init
 !container-init
 !ceph.sh
+!services.sh

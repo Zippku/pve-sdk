@@ -10,7 +10,8 @@ case "${LAB_PROFILE}" in
   single) target=runtime; memory=4608; export LAB_LIMIT=5g ;;
   cluster) target=runtime; memory=8192; export LAB_LIMIT=9g ;;
   ceph) target=ceph; memory=9216; export LAB_LIMIT=10g ;;
-  *) echo 'Usage: bash lab/run.sh [single|cluster|ceph]' >&2; exit 2 ;;
+  full) target=full; memory=18432; export LAB_LIMIT=19g ;;
+  *) echo 'Usage: bash lab/run.sh [single|cluster|ceph|full]' >&2; exit 2 ;;
 esac
 if [[ "$(uname -sm)" != 'Linux x86_64' || ! -w /dev/kvm ]] ||
     ! grep -qsE '^(1|Y)$' /sys/module/kvm_{amd,intel}/parameters/nested; then

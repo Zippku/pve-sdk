@@ -1,7 +1,7 @@
 #!/bin/sh
 # PID 1 for the diskless QEMU guest.
 set -eu
-export PATH=/bin
+export PATH=/bin:/sbin:/usr/sbin
 mount -t devtmpfs devtmpfs /dev
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys

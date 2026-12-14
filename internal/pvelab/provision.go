@@ -68,6 +68,8 @@ func provision(ctx context.Context, l *lab) error {
 	count := 3
 	if l.profile == "single" {
 		count = 1
+	} else if l.profile == "full" {
+		count = 4
 	}
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs("/work", &fs); err != nil || fs.Bavail*uint64(fs.Bsize) < uint64(count)*20<<30 {
@@ -89,7 +91,7 @@ func provision(ctx context.Context, l *lab) error {
 		return err
 	}
 	for _, m := range l.nodes {
-		if err := m.start(ctx, count, l.profile == "ceph"); err != nil {
+		if err := m.start(ctx, count, l.profile); err != nil {
 			return err
 		}
 	}
@@ -100,6 +102,10 @@ func provision(ctx context.Context, l *lab) error {
 		return m.connect(ctx, l.report)
 	}); err != nil {
 		return err
+	}
+	if l.profile == "full" {
+		l.remote = l.nodes[3]
+		l.nodes = l.nodes[:3]
 	}
 	l.client = l.nodes[0].client
 	return nil
@@ -150,12 +156,18 @@ ordering = "fully-up"
 `, m.name, hash, publicKey, m.ip, strings.ReplaceAll(m.mac, ":", ""))
 }
 
-func (m *machine) qemu(ctx context.Context, memory int, args ...string) *exec.Cmd {
+func (m *machine) qemu(ctx context.Context, memory int, installISO string, args ...string) *exec.Cmd {
+	root := "virtio-blk-pci,drive=system,serial=SDKROOT"
+	if installISO == "" {
+		root += ",bootindex=1"
+	} else {
+		args = append(args, "-cdrom", installISO, "-boot", "d")
+	}
 	base := []string{
 		"-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "3", "-m", strconv.Itoa(memory),
 		"-name", m.name, "-display", "none", "-monitor", "none", "-no-reboot",
 		"-drive", "file=root.qcow2,format=qcow2,if=none,id=system,discard=unmap",
-		"-device", "virtio-blk-pci,drive=system,serial=SDKROOT",
+		"-device", root,
 		"-device", "virtio-net-pci,netdev=nic,mac=" + m.mac,
 		"-device", "virtio-rng-pci",
 	}
@@ -211,7 +223,7 @@ cat /etc/ssh/ssh_host_ed25519_key.pub > /dev/ttyS1
 		return failure("create system disk")
 	}
 	fmt.Println("Starting installer", m.name)
-	cmd := m.qemu(ctx, 2560, "-netdev", "user,id=nic,restrict=on", "-serial", "file:install.log", "-cdrom", iso, "-boot", "d")
+	cmd := m.qemu(ctx, 2560, iso, "-netdev", "user,id=nic,restrict=on", "-serial", "file:install.log")
 	if err := cmd.Run(); err != nil {
 		return failure("PVE installation failed or timed out")
 	}
@@ -236,8 +248,9 @@ func (m *machine) links(count int) []string {
 	return args
 }
 
-func (m *machine) start(ctx context.Context, count int, ceph bool) error {
-	args := append(m.links(count), "-serial", "file:boot.log", "-serial", "file:identity", "-boot", "c")
+func (m *machine) start(ctx context.Context, count int, profile string) error {
+	ceph := profile == "ceph" || profile == "full"
+	args := append(m.links(count), "-serial", "file:boot.log", "-serial", "file:identity")
 	if ceph {
 		if err := exec.CommandContext(ctx, "qemu-img", "create", "-f", "qcow2", m.dir+"/osd.qcow2", "24G").Run(); err != nil {
 			return failure("create disposable OSD")
@@ -249,7 +262,21 @@ func (m *machine) start(ctx context.Context, count int, ceph bool) error {
 	if ceph || m.id == 1 {
 		memory = 3072
 	}
-	cmd := m.qemu(ctx, memory, args...)
+	if profile == "full" {
+		memory = 4096
+		args = append(args, "-device", "virtio-scsi-pci,id=labscsi",
+			"-drive", "file="+images+"services.iso,if=none,media=cdrom,readonly=on,id=services,format=raw",
+			"-device", "scsi-cd,bus=labscsi.0,scsi-id=6,drive=services")
+		for i := range 5 {
+			id := fmt.Sprintf("scratch%d", i)
+			if err := exec.CommandContext(ctx, "qemu-img", "create", "-f", "qcow2", m.dir+"/"+id+".qcow2", "8G").Run(); err != nil {
+				return failure("create test disk")
+			}
+			args = append(args, "-drive", "file="+id+".qcow2,format=qcow2,if=none,discard=unmap,id="+id,
+				"-device", fmt.Sprintf("scsi-hd,bus=labscsi.0,scsi-id=%d,drive=%s,serial=SDKTEST%d", i, id, i))
+		}
+	}
+	cmd := m.qemu(ctx, memory, "", args...)
 	if err := cmd.Start(); err != nil {
 		return failure("boot PVE")
 	}
@@ -269,13 +296,20 @@ func (m *machine) start(ctx context.Context, count int, ceph bool) error {
 
 func (l *lab) shutdown() {
 	for _, m := range l.nodes {
-		if m.http != nil {
-			m.http.CloseIdleConnections()
-		}
-		if m.server != nil {
-			m.server.Process.Kill()
-			m.server.Wait()
-		}
+		m.shutdown()
+	}
+	if l.remote != nil {
+		l.remote.shutdown()
+	}
+}
+
+func (m *machine) shutdown() {
+	if m.http != nil {
+		m.http.CloseIdleConnections()
+	}
+	if m.server != nil {
+		m.server.Process.Kill()
+		m.server.Wait()
 	}
 }
 
@@ -300,9 +334,14 @@ func (m *machine) pin(ctx context.Context) error {
 }
 
 func (m *machine) ssh(ctx context.Context, command string) ([]byte, error) {
+	return m.sshInput(ctx, command, nil)
+}
+
+func (m *machine) sshInput(ctx context.Context, command string, input io.Reader) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "ssh", "-F", "/dev/null", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
 		"-o", "ConnectTimeout=5", "-o", "StrictHostKeyChecking=yes", "-o", "HostKeyAlgorithms=ssh-ed25519",
 		"-o", "UserKnownHostsFile="+m.dir+"/known_hosts", "-i", keyPath, "-p", strconv.Itoa(11000+m.id), "root@127.0.0.1", command)
+	cmd.Stdin = input
 	return cmd.Output()
 }
 
@@ -312,7 +351,15 @@ func (m *machine) connect(ctx context.Context, report *report) error {
 	var certs []byte
 	if err := eventually(ctx, 90*time.Second, func(ctx context.Context) (bool, error) {
 		var err error
-		certs, err = m.ssh(ctx, `test "$(hostname -s)" = `+m.name+` && test -c /dev/kvm && systemctl is-active --quiet pveproxy && cat /etc/pve/local/pve-ssl.pem /etc/pve/pve-root-ca.pem`)
+		certs, err = m.ssh(ctx, `set -eu
+test "$(hostname -s)" = `+m.name+`
+test -c /dev/kvm
+systemctl is-active --quiet pveproxy
+if test -s /etc/pve/local/pveproxy-ssl.pem; then
+  cat /etc/pve/local/pveproxy-ssl.pem /usr/local/share/ca-certificates/sdk-root.crt
+else
+  cat /etc/pve/local/pve-ssl.pem /etc/pve/pve-root-ca.pem
+fi`)
 		return err == nil && len(certs) > 0, nil
 	}); err != nil {
 		return failure("SSH, nested KVM or PVE readiness")

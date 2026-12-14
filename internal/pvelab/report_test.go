@@ -156,3 +156,55 @@ func TestReadinessCancellation(t *testing.T) {
 		t.Errorf("polling = %v after %d calls", err, calls)
 	}
 }
+
+func TestFullCoverageRejectsMissingOrForgedEvidence(t *testing.T) {
+	r := inventoryReport(t)
+	r.Profile = "full"
+	for _, s := range scenarios("full") {
+		r.Stages = append(r.Stages, stage{Name: s.name, Passed: true})
+	}
+	for i := range r.Operations {
+		r.Operations[i].State = passed
+	}
+	for _, state := range []string{unexercised, attempted, rejected} {
+		r.Operations[0].State = state
+		data, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		baseline := inventoryReport(t)
+		baseline.Profile = "full"
+		if _, complete, err := validate(baseline, data); complete || (state == rejected && err == nil) {
+			t.Errorf("accepted %s on an unrelated operation", state)
+		}
+	}
+}
+
+func TestExpectedRejectionRequiresMatchingWireEvidence(t *testing.T) {
+	const path = "/nodes/{node}/subscription"
+	r := inventoryReport(t)
+	r.Profile = "full"
+	l := &lab{report: r}
+	r.begin("subscription")
+	bad := &pve.APIError{StatusCode: 400, Errors: map[string]string{"key": "private-canary"}}
+	if l.expect("PUT", path, 400, "key", bad) == nil {
+		t.Fatal("accepted unobserved error")
+	}
+	r.observe("PUT", "/api2/json/nodes/private-canary/subscription", attempted)
+	for _, err := range []error{nil, context.Canceled, &pve.APIError{StatusCode: 401}, &pve.APIError{StatusCode: 400, Errors: map[string]string{"node": "not found"}}} {
+		if l.expect("PUT", path, 400, "key", err) == nil {
+			t.Errorf("accepted unrelated response: %v", err)
+		}
+	}
+	if err := l.expect("PUT", path, 400, "key", bad); err != nil {
+		t.Fatal(err)
+	}
+	r.finish(true)
+	data, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(data, []byte("private-canary")) || !bytes.Contains(data, []byte(rejected)) {
+		t.Fatal("unsafe or mislabeled rejection")
+	}
+}

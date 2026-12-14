@@ -20,10 +20,7 @@ func (l *lab) worker(ctx context.Context, action string, submit func() (string, 
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
-	defer cancel()
-	_, err = l.client.Wait(ctx, id)
-	return err
+	return l.waitTask(ctx, id)
 }
 
 // Cluster creation and joining restart pmxcfs, temporarily removing API auth keys.
