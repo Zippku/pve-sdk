@@ -352,7 +352,7 @@ func TestProvisionFromTemplate(t *testing.T) {
 			}
 			io.WriteString(w, `{"data":"UPID:n1:00002F9D:000DC5EA:57500527:qmclone:9000:ops@pve:"}`)
 		case "GET /proxy/api2/json/nodes/n1/tasks/UPID:n1:00002F9D:000DC5EA:57500527:qmclone:9000:ops@pve:/status":
-			io.WriteString(w, `{"data":{"status":"stopped","exitstatus":"OK"}}`)
+			io.WriteString(w, `{"data":{"upid":"UPID:n1:00002F9D:000DC5EA:57500527:qmclone:9000:ops@pve:","status":"stopped","exitstatus":"OK"}}`)
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 		}

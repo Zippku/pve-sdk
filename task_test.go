@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ func TestWorkerLifecycle(t *testing.T) {
 			t.Errorf("polling wrong worker: %s", r.URL)
 		}
 		if calls.Add(1) == 1 {
-			io.WriteString(w, `{"data":{"status":"running"}}`)
+			fmt.Fprintf(w, `{"data":{"status":"running","upid":%q}}`, upid)
 			return
 		}
 		fmt.Fprintf(w, `{"data":{"status":"stopped","upid":%q,"exitstatus":"OK"}}`, upid)
@@ -32,6 +33,29 @@ func TestWorkerLifecycle(t *testing.T) {
 	status, err := c.Node("pve4").Task(upid).Wait(ctx, time.Millisecond)
 	if err != nil || status.UPID != upid || calls.Load() != 2 {
 		t.Errorf("Wait = %+v, %v after %d polls", status, err, calls.Load())
+	}
+}
+
+func TestWaitRejectsUnrelatedStatus(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"missing", `{"data":{"status":"stopped","exitstatus":"OK"}}`},
+		{"wrong", `{"data":{"upid":"other","status":"stopped","exitstatus":"OK"}}`},
+		{"running", `{"data":{"upid":"other","status":"running"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if calls.Add(1) > 1 {
+					fmt.Fprintf(w, `{"data":{"upid":%q,"status":"stopped","exitstatus":"OK"}}`, upid)
+					return
+				}
+				io.WriteString(w, tc.body)
+			}, pve.Config{})
+			status, err := c.Node("pve4").Task(upid).Wait(t.Context(), time.Millisecond)
+			if err == nil || status.UPID != "" || calls.Load() != 1 {
+				t.Errorf("Wait = %+v, %v after %d polls, want error on first response", status, err, calls.Load())
+			}
+		})
 	}
 }
 
@@ -64,6 +88,9 @@ func TestTaskResults(t *testing.T) {
 			}
 			if tc.failure && (taskErr.UPID != longID || taskErr.ExitStatus != tc.exit) {
 				t.Errorf("error lost worker information: %v", err)
+			}
+			if tc.failure && (strings.Contains(err.Error(), longID) || strings.Contains(err.Error(), tc.exit)) {
+				t.Error("task error exposed worker details")
 			}
 			if !tc.invalid && (status.ExitStatus == nil || *status.ExitStatus != tc.exit) {
 				t.Errorf("unexpected final status: %+v", status)

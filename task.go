@@ -3,10 +3,10 @@ package pve
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/url"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -15,14 +15,14 @@ var (
 	warningStatus = regexp.MustCompile(`^WARNINGS: [0-9]+$`)
 )
 
-// TaskError describes a stopped worker whose exit status indicates failure.
+// TaskError retains the worker ID and server diagnostics for trusted callers.
 type TaskError struct {
 	UPID       string
 	ExitStatus string
 }
 
 func (e *TaskError) Error() string {
-	return fmt.Sprintf("pve: task %s: %s", e.UPID, e.ExitStatus)
+	return "pve: task failed"
 }
 
 // Wait polls the UPID's originating node once per second until completion.
@@ -34,16 +34,20 @@ func (c *Client) Wait(ctx context.Context, upid string) (TaskStatusResult, error
 	return c.Node(match[1]).Task(upid).Wait(ctx, time.Second)
 }
 
-// Wait checks immediately, then polls at interval. Warnings are not failures.
+// Wait checks the worker's identity on every poll. Warnings are not failures.
 // Canceling ctx stops polling, not the server task. Use Stop to request that.
 func (r Task) Wait(ctx context.Context, interval time.Duration) (TaskStatusResult, error) {
 	if interval <= 0 {
 		return TaskStatusResult{}, errors.New("pve: poll interval must be positive")
 	}
+	upid := r.path[strings.LastIndexByte(r.path, '/')+1:]
 	for {
 		status, err := r.Status(ctx)
 		if err != nil {
 			return TaskStatusResult{}, err
+		}
+		if status.UPID == "" || url.PathEscape(status.UPID) != upid {
+			return TaskStatusResult{}, errors.New("pve: missing or mismatched task ID in status response")
 		}
 		switch status.Status {
 		case "stopped":
@@ -62,7 +66,7 @@ func (r Task) Wait(ctx context.Context, interval time.Duration) (TaskStatusResul
 			case <-time.After(interval):
 			}
 		default:
-			return status, fmt.Errorf("pve: unknown task status %q", status.Status)
+			return status, errors.New("pve: unknown task status")
 		}
 	}
 }
