@@ -9,22 +9,24 @@ separate disposable OSD disk on each. No existing PVE cluster is used.
 Use a dedicated Linux x86-64 host with [nested KVM](https://pve.proxmox.com/wiki/Nested_Virtualization),
 read/write access to `/dev/kvm`, Docker Compose v2 or Podman Compose, Go 1.27,
 Bash, OpenSSL, curl and GNU coreutils. The image build needs access to Debian,
-Proxmox and Docker Hub. Budget at least 20 GiB of free scratch space per node
-plus the build cache. Use 16 GiB of free memory for the full lab. The VMs use
-sparse files; this is a functional test, not a performance benchmark.
+Proxmox and Docker Hub. The `full` build also downloads pinned Dex and
+Smallstep CA releases from GitHub. Budget at least 20 GiB of free scratch
+space per node plus the build cache. For `full`, allow 20 GiB of free RAM
+and at least 80 GiB of free scratch space. The VMs use sparse disks.
 
 ```sh
 export GOTOOLCHAIN=auto
 export PVE_LAB_REPORT="$(mktemp -d)/coverage.json"
-bash lab/run.sh ceph
+bash lab/run.sh full
 ```
 
 The report destination must not exist. Without `PVE_LAB_REPORT` the launcher
 prints a unique destination under `/var/tmp`. To reuse a downloaded
 [PVE 9.3-1 ISO](https://www.proxmox.com/en/downloads/proxmox-virtual-environment/iso),
 set `PVE_LAB_ISO` to its absolute path. Both host and runner check SHA-256.
-For an offline run, prebuild `localhost/pve-sdk-lab:ceph` with the `ceph`
-target (`:runtime` with the `runtime` target for the other profiles). Set
+For an offline run, prebuild `localhost/pve-sdk-lab:full` with the `full`
+target. For `ceph` use `:ceph`, and for `single` or `cluster` use `:runtime`,
+with a build target matching the tag. Set
 `PVE_LAB_IMAGE_ID` to the trusted local `sha256:` image ID. The launcher
 checks the local image before skipping the build. The Go toolchain and
 module cache must already be populated. Do not mount physical disks, a
@@ -37,6 +39,20 @@ Docker socket or your home directory.
 | `single` | Login and renewal, audit token ACLs, roles, groups, pools, disabled notifications, inventory, uploads, logs, QEMU and LXC, cloud-init, agent, VNC, snapshots, clone, backup, restore, firewall, VLAN and SDN |
 | `cluster` | Single-node cases plus quorum, offline VM and container migration, HA-managed start and stop |
 | `ceph` | Cluster cases plus monitors, OSDs, a replicated pool and an object write/read comparison |
+| `full` | Ceph plus an independent migration target and a required live result for every API operation |
+
+The `full` profile installs a real Proxmox Backup Server, LDAP, Dex, PowerDNS,
+an ACME CA, a TLS registry, Samba, NFS, iSCSI and NVMe/TCP inside the lab.
+It exercises single-file restore, signed template downloads, ACME rotation,
+ZFS replication, EVPN, guest checkpointing and cross-cluster transfers.
+It uses the independent node to test legacy HA group configuration and the
+old storage graph path with a copy of that node's own live RRD. A new PVE
+9 installation normally uses HA rules and a different RRD directory.
+
+The lab shuts down a disposable node and asks a peer to send a Wake-on-LAN
+packet. Packet submission does not establish that physical firmware would
+wake a server. Disk operations target only generated virtual disks; no host
+block devices are used. Do not run these scenarios against production.
 
 The container runs without external networking or host port mappings. QEMU
 connects the nodes to an internal Ethernet hub. Only `/dev/kvm` is passed
@@ -62,10 +78,19 @@ Each method and path from the SDK snapshot has one state:
   This includes WebSocket upgrades, not every parameter combination.
 - `read-passed`: a fixed, read-only SDK call decoded into its generated type
   in a passing scenario. This does not verify every field's meaning.
-- `attempted`: requested, but rejected or part of an incomplete scenario.
-- `not-exercised`: no live evidence. This includes infrastructure not provided
-  by the lab, such as external backup services, identity providers and physical
-  device passthrough.
+- `expected-rejection`: the real server or guest returned a specific, checked
+  error. This is **not** a successful operation.
+- `attempted`: requested without verified success or part of a failed scenario.
+- `not-exercised`: no live request was observed.
+
+`full` fails if a single method and path remains `attempted` or
+`not-exercised`. Its negative cases use no paid subscription key, check the
+DBus VM-state endpoint's local-process check, and exercise the diskless
+guest's suspend modes. For RAM suspend, the guest can sleep while the API
+times out. The lab wakes it with a virtual key and requires the kernel's
+suspend counter to increase. A timeout still does not count as API success.
+Disk and hybrid errors may arrive inside HTTP 200 responses. The lab checks
+their guest error class and description rather than accepting the HTTP code.
 
 The report contains route templates, not concrete URLs or response data. A
 failed scenario fails the command even when a partial report is available.
@@ -89,6 +114,7 @@ Count outcomes by evidence level and inspect the remaining coverage gaps:
 ```sh
 jq '.operations | group_by(.state) | map({state: .[0].state, count: length})' \
   "${PVE_LAB_REPORT}"
-jq -r '.operations[] | select(.state == "not-exercised") | .method + " " + .path' \
+jq -r '.operations[] | select(.state | endswith("-passed") | not) |
+  .method + " " + .path + " " + .state' \
   "${PVE_LAB_REPORT}"
 ```

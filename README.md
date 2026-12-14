@@ -180,6 +180,11 @@ Use `errors.As` with `*pve.APIError` to inspect `StatusCode`, `Message` and
 per-field `Errors`. Server messages may contain sensitive inputs. Network
 and context errors support `errors.Is`.
 
+Guest-agent commands can fail inside a successful HTTP response. The typed
+`GuestAgent` methods return `*pve.GuestAgentError` for `result.error`, with
+the original object still available. Inspect `Class` and `Description` only
+in trusted diagnostics. `Client.Do` leaves the raw payload unchanged.
+
 The SDK decodes the `data` envelope. Unspecified objects use `pve.Object`;
 additional properties are retained in `Extra` as raw JSON. In v0.2.0, keyed
 objects with a declared schema use typed maps instead of `pve.Object`. This
@@ -216,6 +221,8 @@ It cannot verify cluster ACLs, storage backends or a real guest lifecycle.
 
 For live tests, use the [disposable KVM lab](lab/README.md). The lab installs
 PVE from a verified ISO. It does not accept an existing cluster or credentials.
+`bash lab/run.sh full` requires a live result for every documented operation.
+It distinguishes successful operations from explicitly checked failures.
 
 ```sh
 go run ./internal/generate -check
