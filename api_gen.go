@@ -5702,127 +5702,127 @@ type GuestAgentCommandParams struct {
 
 // Command calls POST /nodes/{node}/qemu/{vmid}/agent.
 func (r GuestAgent) Command(ctx context.Context, params GuestAgentCommandParams) (Object, error) {
-	return request[Object](ctx, r.route, "POST", &params)
+	return guestRequest(ctx, r.route, "POST", &params)
 }
 
 // FSFreezeFreeze calls POST /nodes/{node}/qemu/{vmid}/agent/fsfreeze-freeze.
 func (r GuestAgent) FSFreezeFreeze(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/fsfreeze-freeze"), "POST", nil)
+	return guestRequest(ctx, r.route.child("/fsfreeze-freeze"), "POST", nil)
 }
 
 // FSFreezeStatus calls POST /nodes/{node}/qemu/{vmid}/agent/fsfreeze-status.
 func (r GuestAgent) FSFreezeStatus(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/fsfreeze-status"), "POST", nil)
+	return guestRequest(ctx, r.route.child("/fsfreeze-status"), "POST", nil)
 }
 
 // FSFreezeThaw calls POST /nodes/{node}/qemu/{vmid}/agent/fsfreeze-thaw.
 func (r GuestAgent) FSFreezeThaw(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/fsfreeze-thaw"), "POST", nil)
+	return guestRequest(ctx, r.route.child("/fsfreeze-thaw"), "POST", nil)
 }
 
 // FSTrim calls POST /nodes/{node}/qemu/{vmid}/agent/fstrim.
 func (r GuestAgent) FSTrim(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/fstrim"), "POST", nil)
+	return guestRequest(ctx, r.route.child("/fstrim"), "POST", nil)
 }
 
 // GetCPUStats calls GET /nodes/{node}/qemu/{vmid}/agent/get-cpustats.
 func (r GuestAgent) GetCPUStats(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-cpustats"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-cpustats"), "GET", nil)
 }
 
 // GetDisks calls GET /nodes/{node}/qemu/{vmid}/agent/get-disks.
 func (r GuestAgent) GetDisks(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-disks"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-disks"), "GET", nil)
 }
 
 // GetDiskStats calls GET /nodes/{node}/qemu/{vmid}/agent/get-diskstats.
 func (r GuestAgent) GetDiskStats(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-diskstats"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-diskstats"), "GET", nil)
 }
 
 // GetFSInfo calls GET /nodes/{node}/qemu/{vmid}/agent/get-fsinfo.
 func (r GuestAgent) GetFSInfo(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-fsinfo"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-fsinfo"), "GET", nil)
 }
 
 // GetHostName calls GET /nodes/{node}/qemu/{vmid}/agent/get-host-name.
 func (r GuestAgent) GetHostName(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-host-name"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-host-name"), "GET", nil)
 }
 
 // GetLoad calls GET /nodes/{node}/qemu/{vmid}/agent/get-load.
 func (r GuestAgent) GetLoad(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-load"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-load"), "GET", nil)
 }
 
 // GetMemoryBlockInfo calls GET /nodes/{node}/qemu/{vmid}/agent/get-memory-block-info.
 func (r GuestAgent) GetMemoryBlockInfo(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-memory-block-info"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-memory-block-info"), "GET", nil)
 }
 
 // GetMemoryBlocks calls GET /nodes/{node}/qemu/{vmid}/agent/get-memory-blocks.
 func (r GuestAgent) GetMemoryBlocks(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-memory-blocks"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-memory-blocks"), "GET", nil)
 }
 
 // GetOSInfo calls GET /nodes/{node}/qemu/{vmid}/agent/get-osinfo.
 func (r GuestAgent) GetOSInfo(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-osinfo"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-osinfo"), "GET", nil)
 }
 
 // GetTime calls GET /nodes/{node}/qemu/{vmid}/agent/get-time.
 func (r GuestAgent) GetTime(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-time"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-time"), "GET", nil)
 }
 
 // GetTimezone calls GET /nodes/{node}/qemu/{vmid}/agent/get-timezone.
 func (r GuestAgent) GetTimezone(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-timezone"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-timezone"), "GET", nil)
 }
 
 // GetUsers calls GET /nodes/{node}/qemu/{vmid}/agent/get-users.
 func (r GuestAgent) GetUsers(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-users"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-users"), "GET", nil)
 }
 
 // GetVCPUs calls GET /nodes/{node}/qemu/{vmid}/agent/get-vcpus.
 func (r GuestAgent) GetVCPUs(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/get-vcpus"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/get-vcpus"), "GET", nil)
 }
 
 // Info calls GET /nodes/{node}/qemu/{vmid}/agent/info.
 func (r GuestAgent) Info(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/info"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/info"), "GET", nil)
 }
 
 // NetworkGetInterfaces calls GET /nodes/{node}/qemu/{vmid}/agent/network-get-interfaces.
 func (r GuestAgent) NetworkGetInterfaces(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/network-get-interfaces"), "GET", nil)
+	return guestRequest(ctx, r.route.child("/network-get-interfaces"), "GET", nil)
 }
 
 // Ping calls POST /nodes/{node}/qemu/{vmid}/agent/ping.
 func (r GuestAgent) Ping(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/ping"), "POST", nil)
+	return guestRequest(ctx, r.route.child("/ping"), "POST", nil)
 }
 
 // Shutdown calls POST /nodes/{node}/qemu/{vmid}/agent/shutdown.
 func (r GuestAgent) Shutdown(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/shutdown"), "POST", nil)
+	return guestRequest(ctx, r.route.child("/shutdown"), "POST", nil)
 }
 
 // SuspendDisk calls POST /nodes/{node}/qemu/{vmid}/agent/suspend-disk.
 func (r GuestAgent) SuspendDisk(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/suspend-disk"), "POST", nil)
+	return guestRequest(ctx, r.route.child("/suspend-disk"), "POST", nil)
 }
 
 // SuspendHybrid calls POST /nodes/{node}/qemu/{vmid}/agent/suspend-hybrid.
 func (r GuestAgent) SuspendHybrid(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/suspend-hybrid"), "POST", nil)
+	return guestRequest(ctx, r.route.child("/suspend-hybrid"), "POST", nil)
 }
 
 // SuspendRAM calls POST /nodes/{node}/qemu/{vmid}/agent/suspend-ram.
 func (r GuestAgent) SuspendRAM(ctx context.Context) (Object, error) {
-	return request[Object](ctx, r.route.child("/suspend-ram"), "POST", nil)
+	return guestRequest(ctx, r.route.child("/suspend-ram"), "POST", nil)
 }
 
 type GuestAgentSetUserPasswordParams struct {
@@ -5833,7 +5833,7 @@ type GuestAgentSetUserPasswordParams struct {
 
 // SetUserPassword calls POST /nodes/{node}/qemu/{vmid}/agent/set-user-password.
 func (r GuestAgent) SetUserPassword(ctx context.Context, params GuestAgentSetUserPasswordParams) (Object, error) {
-	return request[Object](ctx, r.route.child("/set-user-password"), "POST", &params)
+	return guestRequest(ctx, r.route.child("/set-user-password"), "POST", &params)
 }
 
 type GuestAgentExecParams struct {

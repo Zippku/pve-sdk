@@ -83,6 +83,9 @@ func writeMethod(b *bytes.Buffer, r resource, op operation, name, path string) e
 	case prefix == "NodeStorageFileRestoreDownload" || prefix == "NodeJournal":
 		result = "io.ReadCloser"
 		call = fmt.Sprintf("%s.stream(ctx, %s)", expr, arg)
+	case r.Name == "GuestAgent" && op.Returns.Type == "object" && len(op.Returns.Properties) == 0:
+		result = "Object"
+		call = fmt.Sprintf("guestRequest(ctx, %s, %q, %s)", expr, op.Method, arg)
 	case op.Returns.Type == "null":
 		call = fmt.Sprintf("%s.execute(ctx, %q, %s)", expr, op.Method, arg)
 	default:
