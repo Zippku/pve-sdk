@@ -47,7 +47,8 @@ jobs:
           LAB_SCHEMA: ${{ runner.temp }}/schema.json
           LAB_OUTPUT: ${{ runner.temp }}/output
         run: |
-          shellcheck lab/*.sh lab/guest-init lab/container-init
+          shellcheck lab/*.sh lab/guest-init lab/container-init internal/pvelab/*.sh
+          PYTHONPYCACHEPREFIX="${RUNNER_TEMP}" python3 -m py_compile internal/pvelab/issuer.py
           docker compose -f lab/compose.yaml config --quiet
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Check public files for credentials

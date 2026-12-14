@@ -8,7 +8,7 @@ on:
         type: choice
         required: true
         default: ceph
-        options: [single, cluster, ceph]
+        options: [single, cluster, ceph, full]
 
 permissions:
   contents: read
