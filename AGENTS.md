@@ -7,5 +7,8 @@ attribution, license notices, and accurate co-author trailers.
 Before committing or tagging, check `git var GIT_AUTHOR_IDENT` and
 `git var GIT_COMMITTER_IDENT`. Stop if either differs from the company identity.
 Use repository-local settings; do not change the global Git identity.
-Publish using an organization-approved credential for this repository.
-Never fall back to a personal account or SSH key. Sign with the company key.
+
+Push branches and tags as `ZippkuBot` using its account SSH key. Do not use a
+repository deploy key: GitHub Actions attributes its pushes to the admin who
+added it. Never fall back to a personal credential. Sign with the separate
+company signing key.
