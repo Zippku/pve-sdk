@@ -219,7 +219,13 @@ func verify(schema, path, profile, out string) error {
 	if closeErr := dst.Close(); err != nil || closeErr != nil {
 		return errors.Join(err, closeErr)
 	}
-	fmt.Printf("%d/%d operations observed in passing scenarios; complete=%t\n", count, len(r.Operations), complete)
+	negative := 0
+	for _, op := range r.Operations {
+		if op.State == rejected {
+			negative++
+		}
+	}
+	fmt.Printf("%d/%d operations passed, %d expected rejections, complete=%t\n", count, len(r.Operations), negative, complete)
 	if !complete {
 		if len(r.Stages) == len(scenarios(profile)) {
 			for _, op := range r.Operations {

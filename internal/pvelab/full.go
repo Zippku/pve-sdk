@@ -92,14 +92,8 @@ func installServices(ctx context.Context, l *lab) error {
 func (l *lab) waitTask(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancel()
-	status, err := l.client.Wait(ctx, id)
-	if err != nil {
-		return err
-	}
-	if status.UPID != id {
-		return failure("wrong task completed")
-	}
-	return nil
+	_, err := l.client.Wait(ctx, id)
+	return err
 }
 
 func negativeCase(op operation) bool {

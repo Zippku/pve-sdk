@@ -83,11 +83,10 @@ func localVolumes(ctx context.Context, l *lab) error {
 	c := l.client
 	node := l.node()
 	storage := c.Storage()
-	local := node.Storage("local")
 	if _, err := storage.Create(ctx, pve.StorageCreateParams{Storage: "labstore", Type: "dir", Path: new("/var/lib/labstore"), Content: new("images,rootdir,import")}); err != nil {
 		return err
 	}
-	local = node.Storage("labstore")
+	local := node.Storage("labstore")
 	if v, err := local.Allocate(ctx, pve.NodeStorageAllocateParams{Filename: "vm-8300-disk-0.raw", Size: "32M", VMID: 8300}); err != nil {
 		return err
 	} else if v != "labstore:8300/vm-8300-disk-0.raw" {
@@ -193,7 +192,6 @@ func fileRecovery(ctx context.Context, l *lab) error {
 	c := l.client
 	node := l.node()
 	storage := c.Storage()
-	local := node.Storage("local")
 	fp, err := l.nodes[1].ssh(ctx, "openssl x509 -in /etc/proxmox-backup/proxy.pem -noout -fingerprint -sha256 | cut -d= -f2")
 	if err != nil {
 		return err
@@ -207,7 +205,7 @@ func fileRecovery(ctx context.Context, l *lab) error {
 	}); err != nil {
 		return err
 	}
-	local = node.Storage("labpbs")
+	local := node.Storage("labpbs")
 	items, err := local.Content(ctx, &pve.NodeStorageContentParams{VMID: new(ctID), Content: new("backup")})
 	if err != nil {
 		return err
@@ -491,9 +489,7 @@ func cephFilesystem(ctx context.Context, l *lab) error {
 }
 
 func cephRemove(ctx context.Context, l *lab) error {
-	node := l.node()
-	ceph := node.Ceph()
-	ceph = l.client.Node("pve3").Ceph()
+	ceph := l.client.Node("pve3").Ceph()
 	if err := ceph.OSDOut(ctx, 2); err != nil {
 		return err
 	}

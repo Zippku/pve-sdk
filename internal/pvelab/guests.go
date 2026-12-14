@@ -47,12 +47,8 @@ func media(ctx context.Context, l *lab) error {
 		if err != nil {
 			return err
 		}
-		status, err := l.client.Wait(ctx, id)
-		if err != nil {
+		if err := l.waitTask(ctx, id); err != nil {
 			return err
-		}
-		if status.UPID != id {
-			return failure("worker identity mismatch")
 		}
 		l.step = "upload log"
 		task := l.node().Task(id)

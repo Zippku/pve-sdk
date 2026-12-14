@@ -89,6 +89,9 @@ not automatically retry failed operations.
 - `Wait` polls the node named in the UPID. `Task.Wait` accepts a custom
   interval. `OK` and `WARNINGS: N` are successful; inspect `ExitStatus` for
   warnings. Other terminal failures return a `*pve.TaskError` and final status.
+  As of v0.3.0, every status response must include the requested `upid`.
+  `TaskError.Error()` omits the worker ID and server output. Inspect `UPID`
+  and `ExitStatus` on the typed error in trusted diagnostics.
   `VM.UpdateConfigAsync` and `NodeStorage.DeleteVolume` can finish during
   their requested delay. An empty UPID with no error means there is no worker
   left to wait for in that case.
